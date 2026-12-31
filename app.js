@@ -185,12 +185,12 @@ function txSheet(){
 const readTx=()=>{draft.amount=num($("#amt").value);draft.date=$("#date").value;draft.time=$("#time").value;draft.note=$("#note").value.trim();if($("#who"))draft.who=$("#who").value.trim()};
 const redraw=()=>{const y=$("#panel").scrollTop;txSheet();$("#panel").scrollTop=y};
 function planSheet(){
-  const p=draft.plan,opts=sel=>cats("fixed").map(c=>`<option value="${esc(c.id)}" ${c.id===sel?"selected":""}>${esc(c.name)}</option>`).join("");
-  open(head("Kế hoạch tháng "+Number(S.month.slice(5)))+`<label for="inc">Lương dự kiến (đ)</label>${moneyInput("inc",p.income)}<label for="sav">Muốn tiết kiệm (đ)</label>${moneyInput("sav",p.savings)}<h2 style="margin:18px 0 0">Khoản cố định</h2>${p.fixed.map((f,i)=>`<div class="card" data-f="${i}"><label>Tên khoản</label><input class="fn" maxlength="60" value="${esc(f.name)}"><label>Số tiền (đ)</label>${moneyInput("fa"+i,f.amount,"fa")}<label>Danh mục</label><select class="fc">${opts(f.cat)}</select><label>Ngày đến hạn</label><input class="fd" inputmode="numeric" value="${f.day}"><button class="btn2 bad" data-a="rmfix" data-v="${i}" style="margin-top:10px">Bỏ khoản này</button></div>`).join("")}<p><button class="btn2" data-a="addfix">Thêm khoản cố định</button></p><h2>Hạn mức hằng ngày</h2>${cats("daily").map(c=>`<label for="b_${esc(c.id)}">${esc(c.icon)} ${esc(c.name)}</label>${moneyInput("b_"+esc(c.id),p.budgets[c.id])}`).join("")}<p><button class="btn" data-a="saveplan">Lưu kế hoạch</button></p>`);
+  const p=draft.plan,opts=sel=>cats("fixed").map(c=>`<option value="${esc(c.id)}" ${c.id===sel?"selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new" ${sel==="__new"?"selected":""}>✏️ Tự ghi…</option>`;
+  open(head("Kế hoạch tháng "+Number(S.month.slice(5)))+`<label for="inc">Lương dự kiến (đ)</label>${moneyInput("inc",p.income)}<label for="sav">Muốn tiết kiệm (đ)</label>${moneyInput("sav",p.savings)}<h2 style="margin:18px 0 0">Khoản cố định</h2>${p.fixed.map((f,i)=>`<div class="card" data-f="${i}"><label>Tên khoản</label><input class="fn" maxlength="60" value="${esc(f.name)}"><label>Số tiền (đ)</label>${moneyInput("fa"+i,f.amount,"fa")}<label>Danh mục</label><select class="fc" aria-label="Danh mục">${opts(f.cat)}</select><div class="fnew" ${f.cat==="__new"?"":"hidden"}><label>Tên danh mục tự ghi</label><input class="fcn" maxlength="40" placeholder="Ví dụ: Học phí, Gửi xe" aria-label="Tên danh mục tự ghi" value="${esc(f.newCat||"")}"></div><label>Ngày đến hạn</label><input class="fd" inputmode="numeric" value="${f.day}"><button class="btn2 bad" data-a="rmfix" data-v="${i}" style="margin-top:10px">Bỏ khoản này</button></div>`).join("")}<p><button class="btn2" data-a="addfix">Thêm khoản cố định</button></p><h2>Hạn mức hằng ngày</h2>${cats("daily").map(c=>`<label for="b_${esc(c.id)}">${esc(c.icon)} ${esc(c.name)}</label>${moneyInput("b_"+esc(c.id),p.budgets[c.id])}`).join("")}<p><button class="btn" data-a="saveplan">Lưu kế hoạch</button></p>`);
 }
 function readPlan(){
   const p=draft.plan;p.income=num($("#inc").value);p.savings=num($("#sav").value);
-  document.querySelectorAll("[data-f]").forEach(el=>{const f=p.fixed[el.dataset.f];f.name=el.querySelector(".fn").value.trim();f.amount=num(el.querySelector(".fa").value);f.cat=el.querySelector(".fc").value;f.day=Math.min(daysIn(S.month),Math.max(1,num(el.querySelector(".fd").value)))});
+  document.querySelectorAll("[data-f]").forEach(el=>{const f=p.fixed[el.dataset.f];f.name=el.querySelector(".fn").value.trim();f.amount=num(el.querySelector(".fa").value);f.cat=el.querySelector(".fc").value;f.newCat=el.querySelector(".fcn").value.trim();f.day=Math.min(daysIn(S.month),Math.max(1,num(el.querySelector(".fd").value)))});
   for(const c of cats("daily")){const el=document.getElementById("b_"+c.id);if(el){const v=num(el.value);if(v)p.budgets[c.id]=v;else delete p.budgets[c.id]}}
 }
 function catSheet(c){
@@ -268,7 +268,20 @@ const actions={
   async saveplan(){
     readPlan();const p=draft.plan;
     if(p.fixed.some(f=>!f.name||!f.amount))return toast("Mỗi khoản cố định cần có tên và số tiền.");
-    const m=S.month;close();await save(()=>store.setPlan(m,p),"Đã lưu kế hoạch.");
+    if(p.fixed.some(f=>f.cat==="__new"&&!f.newCat))return toast("Nhập tên danh mục tự ghi.");
+    /* danh mục tự ghi: dùng lại nếu đã có tên đó, chưa có thì tạo mới */
+    const list=S.cfg.cats.map(c=>({...c}));let added=false;
+    for(const f of p.fixed){
+      if(f.cat==="__new"){
+        let c=list.find(x=>x.group==="fixed"&&x.name.toLowerCase()===f.newCat.toLowerCase());
+        if(!c){c=C(uid(),f.newCat,"fixed","📝");list.push(c);added=true}
+        else if(c.hidden){delete c.hidden;added=true}
+        f.cat=c.id;
+      }
+      delete f.newCat;
+    }
+    const m=S.month;close();
+    await save(async()=>{if(added)await store.setCfg({cats:list});await store.setPlan(m,p)},"Đã lưu kế hoạch.");
   },
   cat(v){catSheet(v&&cat(v))},
   async savecat(){
@@ -291,6 +304,7 @@ addEventListener("input",e=>{
   if(t.id==="q"){S.q=t.value;$("#list").innerHTML=histList()}
 });
 addEventListener("change",e=>{
+  if(e.target.classList.contains("fc")){const n=e.target.parentElement.querySelector(".fnew");n.hidden=e.target.value!=="__new";if(!n.hidden)n.querySelector("input").focus()}
   if(e.target.id==="fc"){S.fc=e.target.value;$("#list").innerHTML=histList()}
   if(e.target.id==="file"&&e.target.files[0]){restore(e.target.files[0]);e.target.value=""}
 });
