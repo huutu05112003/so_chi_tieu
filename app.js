@@ -142,7 +142,7 @@ report(){
 },
 set(){
   const groups={fixed:"Cố định",daily:"Hằng ngày",income:"Thu nhập"};
-  return `<div class="card"><h2>Danh mục</h2>${Object.entries(groups).map(([g,n])=>`<label>${n}</label><div class="g3">${cats(g).map(c=>`<button class="tile cat" data-a="cat" data-v="${esc(c.id)}"><span class="emo">${esc(c.icon)}</span><span>${esc(c.name)}</span></button>`).join("")}</div>`).join("")}<p><button class="btn2" data-a="cat">Thêm danh mục</button></p></div><div class="card"><h2>Sao lưu dữ liệu</h2><p class="mute">File sao lưu chứa mọi giao dịch và kế hoạch. Dữ liệu chỉ nằm trên máy này, nên hãy sao lưu định kỳ.</p><button class="btn" data-a="backup">Tạo file sao lưu</button><label for="file">Khôi phục từ file sao lưu</label><input id="file" type="file" accept=".json,application/json"></div><div class="mute">Tháng tính từ ngày 1 đến hết tháng.</div>`;
+  return `<div class="card"><h2>Danh mục</h2>${Object.entries(groups).map(([g,n])=>`<label>${n}</label><div class="g3">${cats(g).map(c=>`<button class="tile cat" data-a="cat" data-v="${esc(c.id)}"><span class="emo">${esc(c.icon)}</span><span>${esc(c.name)}</span></button>`).join("")}</div>`).join("")}<p><button class="btn2" data-a="cat">Thêm danh mục</button></p></div><div class="card"><h2>Sao lưu dữ liệu</h2><p class="mute">File sao lưu chứa mọi giao dịch và kế hoạch. Dữ liệu chỉ nằm trên máy này, nên hãy sao lưu định kỳ.</p><button class="btn" data-a="backup">Tạo file sao lưu</button><label for="file">Khôi phục từ file sao lưu</label><input id="file" type="file" accept=".json,application/json"></div><div class="mute">Tháng tính từ ngày 1 đến hết tháng. Phiên bản 31/12 (2).</div>`;
 }};
 
 function histList(){
