@@ -18,7 +18,7 @@ C("an","Ăn uống","daily","🍜"),C("dilai","Đi lại","daily","🛵"),C("mua
 C("hieuhi","Hiếu hỉ","daily","🧧"),C("phatsinh","Phát sinh","daily","📌"),C("chuyencho","Chuyển cho người khác","daily","🤝"),
 C("luong","Lương","income","💰"),C("thuong","Thưởng","income","🎁"),C("lamthem","Làm thêm","income","🧰"),C("nhankhac","Người khác chuyển","income","📥")];
 
-let S={tab:"home",month:todayStr().slice(0,7),cfg:{cats:DEFAULT_CATS},plans:{},tx:[],ready:false,txReady:false};
+let S={tab:"home",month:todayStr().slice(0,7),cfg:{cats:DEFAULT_CATS},plans:{},tx:[],debts:null,ready:false,txReady:false};
 let draft=null,store,unsubTx;
 
 /* ---------- lưu trữ ---------- */
@@ -26,13 +26,15 @@ function localStore(){
   const KEY="so-chi-tieu-v1";let data={cfg:null,months:{},tx:{}};
   const raw=localStorage.getItem(KEY);
   if(raw){try{data=JSON.parse(raw)}catch(e){localStorage.setItem(KEY+"-loi",raw)}}
-  let txCb,txMonth,cfgCb,plCb;
-  const emit=()=>txCb&&txCb(Object.values(data.tx).filter(t=>t.month===txMonth));
+  let txCb,txMonth,cfgCb,plCb,debtCb;
+  const inMonth=m=>Object.values(data.tx).filter(t=>t.month===m);
+  const emit=()=>{if(txCb)txCb(inMonth(txMonth));if(debtCb)debtCb(inMonth("debt"))};
   /* ghi thành công mới cập nhật dữ liệu đang hiển thị */
   const commit=change=>{const next=JSON.parse(JSON.stringify(data));change(next);localStorage.setItem(KEY,JSON.stringify(next));data=next};
   return {
     watchCfg(cb){cfgCb=cb;cb(data.cfg)},watchPlans(cb){plCb=cb;cb({...data.months})},
     watchTx(m,cb){txCb=cb;txMonth=m;emit();return()=>{}},
+    watchDebts(cb){debtCb=cb;cb(inMonth("debt"))},
     async setCfg(v){commit(d=>d.cfg=v);cfgCb(v)},
     async setPlan(m,v){commit(d=>d.months[m]=v);plCb({...data.months})},
     async setTx(t){commit(d=>d.tx[t.id]=t);emit()},
@@ -80,6 +82,7 @@ const svg=d=>`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke
 const IC={
   out:svg('<path d="M5 12h14"/>'),in:svg('<path d="M12 5v14M5 12h14"/>'),
   send:svg('<path d="M7 17 17 7M9 7h8v8"/>'),recv:svg('<path d="M17 7 7 17M15 17H7V9"/>'),
+  lend:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h5M9 14h5"/>'),people:svg('<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 6a3 3 0 0 1 0 6M18 15c2 1 3 3 3 5"/>'),
   budget:svg('<path d="M4 20V10M12 20V4M20 20v-7"/>'),plan:svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'),
   hist:svg('<path d="M5 6h14M5 12h14M5 18h9"/>'),set:svg('<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>')};
 const isBank=t=>t.method==="bank";
@@ -90,6 +93,9 @@ const sum=l=>l.reduce((a,t)=>a+t.amount,0);
 const byNewest=(a,b)=>b.date.localeCompare(a.date)||(b.time||"").localeCompare(a.time||"")||b.id.localeCompare(a.id);
 const sorted=()=>[...S.tx].sort(byNewest);
 
+const remain=d=>Math.max(0,d.amount-(d.paid||0));
+const owed=l=>l.reduce((a,d)=>a+remain(d),0);
+const debtRow=d=>{const done=!remain(d),info=[dmy(d.date),done?d.note:"",d.paid&&!done?"đã trả "+fmt(d.paid):""].filter(Boolean).map(esc).join(" · ");return `<button class="tx" data-a="debt" data-v="${esc(d.id)}"><span class="grow">${esc(done?d.who:d.note||"Cho mượn")}<br><span class="mute">${info}</span></span><b class="${done?"good":""}">${done?"Đã trả "+fmt(d.amount):fmt(remain(d))}</b></button>`};
 const views={
 home(){
   const p=planFor(S.month),k=calc();
@@ -101,7 +107,7 @@ home(){
   }
   h+=`</div>`;
   if(!p.saved)h+=`<button class="tile wide" data-a="plan">${IC.plan}<b>Lập kế hoạch tháng</b><small>${p.from?"Đang dùng số liệu tháng "+Number(p.from.slice(5))+"/"+p.from.slice(0,4)+". Bấm để xem lại và lưu.":"Nhập lương, khoản cố định và tiền tiết kiệm để tính mức tiêu mỗi ngày."}</small></button>`;
-  h+=`<h2>Ghi khoản mới</h2><div class="g2">${act("out","t-out",IC.out,"Chi tiền","Tiền mặt")}${act("in","t-in",IC.in,"Thu tiền","Tiền mặt")}${act("out-bank","t-out",IC.send,"Chuyển khoản đi","Trả qua ngân hàng")}${act("in-bank","t-in",IC.recv,"Nhận chuyển khoản","Tiền vào ngân hàng")}</div>`;
+  h+=`<h2>Ghi khoản mới</h2><div class="g2">${act("out","t-out",IC.out,"Chi tiền","Tiền mặt")}${act("in","t-in",IC.in,"Thu tiền","Tiền mặt")}${act("out-bank","t-out",IC.send,"Chuyển khoản đi","Trả qua ngân hàng")}${act("in-bank","t-in",IC.recv,"Nhận chuyển khoản","Tiền vào ngân hàng")}<button class="tile" data-a="newdebt">${IC.lend}<b>Ghi nợ</b><small>Cho mượn, ứng trước</small></button><button class="tile" data-a="tab" data-v="debt">${IC.people}<b>Ai đang nợ tôi</b><span>${fmt(owed(S.debts||[]))}</span></button></div>`;
   h+=`<h2>Chi theo danh mục</h2><p class="mute">Bấm vào ô để xem lịch sử hoặc ghi khoản mới.</p><div class="g3">${cats("daily").map(c=>{const b=p.budgets[c.id]||0,v=k.by[c.id]||0,l=b?level(v/b):"";return `<button class="tile cat ${l}" data-a="opencat" data-v="${esc(c.id)}"><span class="emo">${esc(c.icon)}</span><span>${esc(c.name)}</span><b>${fmt(v)}</b>${b?`<small class="${l}">${v>b?"Vượt "+fmt(v-b):"Đã dùng "+Math.round(v/b*100)+"%"}</small>`:""}</button>`}).join("")}</div>`;
   const due=p.fixed.filter(f=>!S.tx.some(t=>t.fixedId===f.id));
   if(due.length)h+=`<h2>Khoản cố định chưa trả</h2><div class="g2">${due.map(f=>`<button class="tile" data-a="pay" data-v="${esc(f.id)}"><span class="emo">${esc(cat(f.cat).icon)}</span><b>${esc(f.name)}</b><span>${fmt(f.amount)}</span><small>Hạn ngày ${f.day}. Bấm khi đã trả</small></button>`).join("")}</div>`;
@@ -111,6 +117,11 @@ home(){
 cat(){
   const c=cat(S.cat),l=sorted().filter(t=>t.cat===c.id),b=c.group==="daily"?planFor(S.month).budgets[c.id]||0:0,v=sum(l),inn=c.group==="income";
   return `<button class="btn2 back" data-a="tab" data-v="${S.back||"home"}">‹ Quay lại</button><div class="top"><div>${esc(c.icon)} ${esc(c.name)}: ${inn?"đã thu":"đã chi"} trong tháng</div><div class="hero">${fmt(v)}</div><div>${l.length} khoản${b?` · hạn mức ${fmt(b)} · ${v>b?"vượt "+fmt(v-b):"còn "+fmt(b-v)}`:""}</div></div><button class="btn" data-a="addcat" data-v="${esc(c.id)}">Ghi khoản mới</button><div class="card" style="margin-top:12px"><h2>Lịch sử</h2>${l.length?l.map(txRow).join(""):`<div class="mute">Tháng này chưa có khoản nào. Bấm ‹ › ở trên để xem tháng khác.</div>`}</div>`;
+},
+debt(){
+  const l=[...(S.debts||[])].sort(byNewest),open=l.filter(remain),done=l.filter(d=>!remain(d)),by={};
+  open.forEach(d=>{const k=d.who.toLowerCase();(by[k]=by[k]||[]).push(d)});
+  return `<button class="btn2 back" data-a="tab" data-v="home">‹ Quay lại</button><div class="top"><div>Người khác đang nợ bạn</div><div class="hero">${fmt(owed(open))}</div><div>${Object.keys(by).length} người · không trừ vào tiền được tiêu</div></div><button class="btn" data-a="newdebt" style="margin-bottom:12px">Ghi khoản nợ mới</button>${S.debts?Object.values(by).sort((a,b)=>owed(b)-owed(a)).map(x=>`<div class="card"><div class="row"><b>${esc(x[0].who)}</b><b>${fmt(owed(x))}</b></div>${x.map(debtRow).join("")}</div>`).join("")||`<div class="card mute">Không ai đang nợ bạn.</div>`:`<div class="card mute">Đang tải…</div>`}${done.length?`<div class="card"><h2>Đã trả xong</h2>${done.map(debtRow).join("")}</div>`:""}`;
 },
 bank(){
   const l=sorted().filter(isBank),ins=l.filter(t=>t.type==="in"),outs=l.filter(t=>t.type==="out"),i=sum(ins),o=sum(outs);
@@ -144,7 +155,7 @@ report(){
 },
 set(){
   const groups={fixed:"Cố định",daily:"Hằng ngày",income:"Thu nhập"};
-  return `<div class="card"><h2>Danh mục</h2>${Object.entries(groups).map(([g,n])=>`<label>${n}</label><div class="g3">${cats(g).map(c=>`<button class="tile cat" data-a="cat" data-v="${esc(c.id)}"><span class="emo">${esc(c.icon)}</span><span>${esc(c.name)}</span></button>`).join("")}</div>`).join("")}<p><button class="btn2" data-a="cat">Thêm danh mục</button></p></div><div class="card"><h2>Sao lưu dữ liệu</h2><p class="mute">File sao lưu chứa mọi giao dịch và kế hoạch. Dữ liệu chỉ nằm trên máy này, nên hãy sao lưu định kỳ.</p><button class="btn" data-a="backup">Tạo file sao lưu</button><label for="file">Khôi phục từ file sao lưu</label><input id="file" type="file" accept=".json,application/json"></div><div class="mute">Tháng tính từ ngày 1 đến hết tháng. Phiên bản 1/1.</div>`;
+  return `<div class="card"><h2>Danh mục</h2>${Object.entries(groups).map(([g,n])=>`<label>${n}</label><div class="g3">${cats(g).map(c=>`<button class="tile cat" data-a="cat" data-v="${esc(c.id)}"><span class="emo">${esc(c.icon)}</span><span>${esc(c.name)}</span></button>`).join("")}</div>`).join("")}<p><button class="btn2" data-a="cat">Thêm danh mục</button></p></div><div class="card"><h2>Sao lưu dữ liệu</h2><p class="mute">File sao lưu chứa mọi giao dịch và kế hoạch. Dữ liệu chỉ nằm trên máy này, nên hãy sao lưu định kỳ.</p><button class="btn" data-a="backup">Tạo file sao lưu</button><label for="file">Khôi phục từ file sao lưu</label><input id="file" type="file" accept=".json,application/json"></div><div class="mute">Tháng tính từ ngày 1 đến hết tháng. Phiên bản 1/1 (2).</div>`;
 }};
 
 const addDays=(s,k)=>{const [y,m,d]=s.split("-").map(Number),x=new Date(y,m-1,d+k);return x.getFullYear()+"-"+pad(x.getMonth()+1)+"-"+pad(x.getDate())};
@@ -169,7 +180,7 @@ async function loadRange(){
   const run=++rangeRun;
   const paint=()=>{if(S.tab==="hist"&&$("#list"))$("#list").innerHTML=histList()};
   if(!ranged()){S.all=null;return paint()}
-  try{const all=await store.allTx();if(run!==rangeRun)return;S.all=all;paint()}
+  try{const all=await store.allTx();if(run!==rangeRun)return;S.all=all.filter(t=>t.type!=="lend");paint()}
   catch(e){toast("Chưa tìm được. Thử lại sau.")}
 }
 function render(){
@@ -207,6 +218,20 @@ function txSheet(){
 }
 const readTx=()=>{draft.amount=num($("#amt").value);draft.date=$("#date").value;draft.time=$("#time").value;draft.note=$("#note").value.trim();if($("#who"))draft.who=$("#who").value.trim()};
 const redraw=()=>{const y=$("#panel").scrollTop;txSheet();$("#panel").scrollTop=y};
+function debtSheet(){
+  const d=draft.d;
+  open(head(d.id?"Khoản nợ":"Ghi nợ")+`<label for="dwho">Ai nợ bạn</label><input id="dwho" maxlength="80" value="${esc(d.who)}"><label for="damt">Số tiền (đ)</label>${moneyInput("damt",d.amount,"money")}${d.id?`<label for="dpaid">Đã trả lại (đ)</label>${moneyInput("dpaid",d.paid)}`:""}<label for="ddate">Ngày cho nợ</label><input id="ddate" type="date" value="${d.date}"><label for="dnote">Ghi chú</label><input id="dnote" maxlength="200" value="${esc(d.note)}"><p class="mute">Khoản này được theo dõi riêng, không trừ vào tiền được tiêu.</p><div class="stick"><button class="btn" data-a="savedebt">Lưu</button></div>${d.id?`<div class="g2">${remain(d)?`<button class="btn2" data-a="paidall">Đã trả hết</button>`:""}<button class="btn2 bad" data-a="deltx">Xóa khoản nợ</button></div><p></p>`:""}`);
+}
+async function putDebt(d,msg){close();await save(()=>store.setTx(d),msg)}
+function readDebt(){
+  const d={...draft.d,who:$("#dwho").value.trim(),amount:num($("#damt").value),date:$("#ddate").value,note:$("#dnote").value.trim()};
+  if($("#dpaid"))d.paid=num($("#dpaid").value);
+  if(!d.who)return toast("Nhập tên người nợ.");
+  if(!d.amount)return toast("Nhập số tiền lớn hơn 0.");
+  if(!isDate(d.date))return toast("Chọn ngày cho nợ.");
+  d.paid=Math.min(d.paid||0,d.amount);d.id=d.id||uid();
+  return d;
+}
 function planSheet(){
   const p=draft.plan,opts=sel=>cats("fixed").map(c=>`<option value="${esc(c.id)}" ${c.id===sel?"selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new" ${sel==="__new"?"selected":""}>✏️ Tự ghi…</option>`;
   open(head("Kế hoạch tháng "+Number(S.month.slice(5)))+`<label for="inc">Lương dự kiến (đ)</label>${moneyInput("inc",p.income)}<label for="sav">Muốn tiết kiệm (đ)</label>${moneyInput("sav",p.savings)}<h2 style="margin:18px 0 0">Khoản cố định</h2>${p.fixed.map((f,i)=>`<div class="card" data-f="${i}"><label>Tên khoản</label><input class="fn" maxlength="60" value="${esc(f.name)}"><label>Số tiền (đ)</label>${moneyInput("fa"+i,f.amount,"fa")}<label>Danh mục</label><select class="fc" aria-label="Danh mục">${opts(f.cat)}</select><div class="fnew" ${f.cat==="__new"?"":"hidden"}><label>Tên danh mục tự ghi</label><input class="fcn" maxlength="40" placeholder="Ví dụ: Học phí, Gửi xe" aria-label="Tên danh mục tự ghi" value="${esc(f.newCat||"")}"></div><label>Ngày đến hạn</label><input class="fd" inputmode="numeric" value="${f.day}"><button class="btn2 bad" data-a="rmfix" data-v="${i}" style="margin-top:10px">Bỏ khoản này</button></div>`).join("")}<p><button class="btn2" data-a="addfix">Thêm khoản cố định</button></p><h2>Hạn mức hằng ngày</h2>${cats("daily").map(c=>`<label for="b_${esc(c.id)}">${esc(c.icon)} ${esc(c.name)}</label>${moneyInput("b_"+esc(c.id),p.budgets[c.id])}`).join("")}<p><button class="btn" data-a="saveplan">Lưu kế hoạch</button></p>`);
@@ -243,7 +268,7 @@ async function doRestore(d){
   await save(async()=>{
     await store.setCfg(d.cfg);
     for(const [m,p] of Object.entries(d.months||{}))if(isMonth(m))await store.setPlan(m,p);
-    for(const t of d.tx)if(/^[a-z0-9]+$/i.test(t.id)&&isDate(t.date))await store.setTx({id:t.id,type:t.type==="in"?"in":"out",amount:num(t.amount),cat:String(t.cat),date:t.date,month:t.date.slice(0,7),note:String(t.note||""),method:t.method==="bank"?"bank":"cash",who:String(t.who||""),time:isTime(t.time)?t.time:"",...(t.fixedId?{fixedId:String(t.fixedId)}:{})});
+    for(const t of d.tx)if(/^[a-z0-9]+$/i.test(t.id)&&isDate(t.date))await store.setTx(t.type==="lend"?{id:t.id,type:"lend",month:"debt",who:String(t.who||""),amount:num(t.amount),paid:num(t.paid||0),date:t.date,note:String(t.note||"")}:{id:t.id,type:t.type==="in"?"in":"out",amount:num(t.amount),cat:String(t.cat),date:t.date,month:t.date.slice(0,7),note:String(t.note||""),method:t.method==="bank"?"bank":"cash",who:String(t.who||""),time:isTime(t.time)?t.time:"",...(t.fixedId?{fixedId:String(t.fixedId)}:{})});
   },"Đã khôi phục xong.");
 }
 
@@ -259,6 +284,10 @@ const actions={
   addcat(v){draft={kind:"tx",...newTx(),type:cat(v).group==="income"?"in":"out",cat:v};txSheet()},
   opencat(v){S.back=S.tab==="cat"?S.back:S.tab;S.cat=v;S.tab="cat";render();scrollTo(0,0)},
   range(v){[S.from,S.to]=quickRange(v);S.all=null;render();loadRange()},
+  newdebt(){draft={kind:"debt",d:{type:"lend",month:"debt",who:"",amount:0,paid:0,date:todayStr(),note:""}};debtSheet()},
+  debt(v){const d=(S.debts||[]).find(x=>x.id===v);if(d){draft={kind:"debt",id:d.id,d:{...d}};debtSheet()}},
+  async savedebt(){const d=readDebt();if(d)await putDebt(d,"Đã lưu khoản nợ.")},
+  async paidall(){const d=readDebt();if(d)await putDebt({...d,paid:d.amount},"Đã đánh dấu trả hết.")},
   edit(v){const t=S.tx.concat(S.all||[]).find(x=>x.id===v);if(t){draft={kind:"tx",...t};txSheet()}},
   close,
   type(v){if(draft.type===v)return;readTx();draft.type=v;draft.cat=defCat(v,draft.method);redraw()},
@@ -348,6 +377,7 @@ function start(){
   store.watchCfg(c=>{if(c&&c.cats)S.cfg={...c,cats:c.cats.concat(DEFAULT_CATS.filter(d=>!c.cats.some(x=>x.id===d.id)))};gotCfg=true;ready()});
   store.watchPlans(p=>{S.plans=p;gotPlans=true;ready()});
   watchMonth();
+  store.watchDebts(l=>{S.debts=l;render()});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
 }
