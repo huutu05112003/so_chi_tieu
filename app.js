@@ -87,7 +87,8 @@ const txRow=t=>{const c=cat(t.cat),more=[t.date.slice(8)+"/"+t.date.slice(5,7)+(
 const act=(v,cls,icon,name,desc)=>`<button class="tile act ${cls}" data-a="add" data-v="${v}">${icon}<b>${name}</b><small>${desc}</small></button>`;
 const go=(a,v,icon,name,desc)=>`<button class="tile" data-a="${a}" data-v="${v}">${icon}<b>${name}</b><small>${desc}</small></button>`;
 const sum=l=>l.reduce((a,t)=>a+t.amount,0);
-const sorted=()=>[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)||(b.time||"").localeCompare(a.time||"")||b.id.localeCompare(a.id));
+const byNewest=(a,b)=>b.date.localeCompare(a.date)||(b.time||"").localeCompare(a.time||"")||b.id.localeCompare(a.id);
+const sorted=()=>[...S.tx].sort(byNewest);
 
 const views={
 home(){
@@ -121,7 +122,8 @@ bank(){
   return h+days.map(d=>{const x=l.filter(t=>t.date===d),a=sum(x.filter(t=>t.type==="out")),b=sum(x.filter(t=>t.type==="in"));return `<div class="card"><div class="row"><b>Ngày ${d.slice(8)}/${d.slice(5,7)}</b><span class="mute">${[a?"Đi "+fmt(a):"",b?"Về "+fmt(b):""].filter(Boolean).join(" · ")}</span></div>${x.map(t=>`<button class="tx" data-a="edit" data-v="${esc(t.id)}"><b class="time">${esc(t.time||"--:--")}</b><span class="grow">${t.type==="in"?"Tiền về":"Tiền đi"}${t.who||t.note?`<br><span class="mute">${[t.who,t.note].filter(Boolean).map(esc).join(" · ")}</span>`:""}</span><b class="${t.type==="in"?"good":""}">${t.type==="in"?"+":"−"}${fmt(t.amount)}</b></button>`).join("")}</div>`}).join("");
 },
 hist(){
-  return `<div class="card"><input id="q" type="search" placeholder="Tìm tên người, ghi chú, danh mục" aria-label="Tìm giao dịch" value="${esc(S.q||"")}"><label for="fc">Danh mục</label><select id="fc"><option value="">Tất cả</option>${S.cfg.cats.map(c=>`<option value="${esc(c.id)}" ${S.fc===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div><div class="card" id="list">${histList()}</div>`;
+  const quick=[["month","Cả tháng"],["today","Hôm nay"],["yday","Hôm qua"],["week","7 ngày qua"]];
+  return `<div class="card"><h2>Tìm theo ngày</h2><div class="g2">${quick.map(([v,n])=>`<button class="seg ${quickOn(v)?"on":""}" data-a="range" data-v="${v}" aria-pressed="${quickOn(v)}">${n}</button>`).join("")}</div><div class="g2"><div><label for="from">Từ ngày</label><input id="from" type="date" value="${S.from||""}"></div><div><label for="to">Đến ngày</label><input id="to" type="date" value="${S.to||""}"></div></div></div><div class="card"><input id="q" type="search" placeholder="Tìm tên người, ghi chú, danh mục" aria-label="Tìm giao dịch" value="${esc(S.q||"")}"><label for="fc">Danh mục</label><select id="fc"><option value="">Tất cả</option>${S.cfg.cats.map(c=>`<option value="${esc(c.id)}" ${S.fc===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div><div class="card" id="list">${histList()}</div>`;
 },
 budget(){
   const p=planFor(S.month),k=calc();
@@ -142,21 +144,42 @@ report(){
 },
 set(){
   const groups={fixed:"Cố định",daily:"Hằng ngày",income:"Thu nhập"};
-  return `<div class="card"><h2>Danh mục</h2>${Object.entries(groups).map(([g,n])=>`<label>${n}</label><div class="g3">${cats(g).map(c=>`<button class="tile cat" data-a="cat" data-v="${esc(c.id)}"><span class="emo">${esc(c.icon)}</span><span>${esc(c.name)}</span></button>`).join("")}</div>`).join("")}<p><button class="btn2" data-a="cat">Thêm danh mục</button></p></div><div class="card"><h2>Sao lưu dữ liệu</h2><p class="mute">File sao lưu chứa mọi giao dịch và kế hoạch. Dữ liệu chỉ nằm trên máy này, nên hãy sao lưu định kỳ.</p><button class="btn" data-a="backup">Tạo file sao lưu</button><label for="file">Khôi phục từ file sao lưu</label><input id="file" type="file" accept=".json,application/json"></div><div class="mute">Tháng tính từ ngày 1 đến hết tháng. Phiên bản 31/12 (2).</div>`;
+  return `<div class="card"><h2>Danh mục</h2>${Object.entries(groups).map(([g,n])=>`<label>${n}</label><div class="g3">${cats(g).map(c=>`<button class="tile cat" data-a="cat" data-v="${esc(c.id)}"><span class="emo">${esc(c.icon)}</span><span>${esc(c.name)}</span></button>`).join("")}</div>`).join("")}<p><button class="btn2" data-a="cat">Thêm danh mục</button></p></div><div class="card"><h2>Sao lưu dữ liệu</h2><p class="mute">File sao lưu chứa mọi giao dịch và kế hoạch. Dữ liệu chỉ nằm trên máy này, nên hãy sao lưu định kỳ.</p><button class="btn" data-a="backup">Tạo file sao lưu</button><label for="file">Khôi phục từ file sao lưu</label><input id="file" type="file" accept=".json,application/json"></div><div class="mute">Tháng tính từ ngày 1 đến hết tháng. Phiên bản 1/1.</div>`;
 }};
 
+const addDays=(s,k)=>{const [y,m,d]=s.split("-").map(Number),x=new Date(y,m-1,d+k);return x.getFullYear()+"-"+pad(x.getMonth()+1)+"-"+pad(x.getDate())};
+const quickRange=v=>{const t=todayStr();return v==="today"?[t,t]:v==="yday"?[addDays(t,-1),addDays(t,-1)]:v==="week"?[addDays(t,-6),t]:["",""]};
+const quickOn=v=>{const [a,b]=quickRange(v);return (S.from||"")===a&&(S.to||"")===b};
+const ranged=()=>!!(S.from||S.to);
+const dmy=s=>s.split("-").reverse().join("/");
 function histList(){
+  if(ranged()&&!S.all)return `<div class="mute">Đang tìm…</div>`;
   const q=(S.q||"").toLowerCase();
-  const l=sorted().filter(t=>(!S.fc||t.cat===S.fc)&&(!q||(t.note+" "+(t.who||"")+" "+cat(t.cat).name).toLowerCase().includes(q)));
-  return l.length?l.map(txRow).join(""):`<div class="mute">Không có giao dịch nào.</div>`;
+  let [a,b]=[S.from||"",S.to||""];if(a&&b&&a>b)[a,b]=[b,a];
+  const src=ranged()?[...S.all].sort(byNewest).filter(t=>(!a||t.date>=a)&&(!b||t.date<=b)):sorted();
+  const l=src.filter(t=>(!S.fc||t.cat===S.fc)&&(!q||(t.note+" "+(t.who||"")+" "+cat(t.cat).name).toLowerCase().includes(q)));
+  const when=!ranged()?"Tháng "+Number(S.month.slice(5))+"/"+S.month.slice(0,4):a&&b?(a===b?"Ngày "+dmy(a):dmy(a)+" đến "+dmy(b)):a?"Từ "+dmy(a):"Đến "+dmy(b);
+  const total=type=>sum(l.filter(t=>t.type===type));
+  const top=`<div class="row"><b>${when}</b><span class="mute">${l.length} khoản</span></div><div class="row"><span>Tiền ra</span><b>${fmt(total("out"))}</b></div><div class="row" style="margin-bottom:8px"><span>Tiền vào</span><b class="good">${fmt(total("in"))}</b></div>`;
+  return top+(l.length?l.map(txRow).join(""):`<div class="mute">Không có giao dịch nào.</div>`);
+}
+/* tìm theo ngày phải đọc mọi tháng, không chỉ tháng đang xem */
+let rangeRun=0;
+async function loadRange(){
+  const run=++rangeRun;
+  const paint=()=>{if(S.tab==="hist"&&$("#list"))$("#list").innerHTML=histList()};
+  if(!ranged()){S.all=null;return paint()}
+  try{const all=await store.allTx();if(run!==rangeRun)return;S.all=all;paint()}
+  catch(e){toast("Chưa tìm được. Thử lại sau.")}
 }
 function render(){
   const [y,m]=S.month.split("-");$("#title").textContent="Tháng "+Number(m)+"/"+y;
   document.querySelectorAll("nav [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===(S.tab==="cat"?S.back:S.tab)));
   if(!S.ready||!S.txReady){$("#view").innerHTML=`<div class="card mute">Đang tải dữ liệu…</div>`;return}
   const f=document.activeElement,keep=f&&f.id==="q";
-  if(keep){$("#list").innerHTML=histList();return}
+  if(keep){$("#list").innerHTML=histList();if(ranged())loadRange();return}
   $("#view").innerHTML=views[S.tab]();
+  if(S.tab==="hist"&&ranged())loadRange();
 }
 function watchMonth(){
   if(unsubTx)unsubTx();S.tx=[];S.txReady=false;render();
@@ -235,7 +258,8 @@ const actions={
   add(v="out"){const [type,m]=v.split("-");draft={kind:"tx",...newTx(),type,method:m||"cash",cat:defCat(type,m)};txSheet()},
   addcat(v){draft={kind:"tx",...newTx(),type:cat(v).group==="income"?"in":"out",cat:v};txSheet()},
   opencat(v){S.back=S.tab==="cat"?S.back:S.tab;S.cat=v;S.tab="cat";render();scrollTo(0,0)},
-  edit(v){const t=S.tx.find(x=>x.id===v);if(t){draft={kind:"tx",...t};txSheet()}},
+  range(v){[S.from,S.to]=quickRange(v);S.all=null;render();loadRange()},
+  edit(v){const t=S.tx.concat(S.all||[]).find(x=>x.id===v);if(t){draft={kind:"tx",...t};txSheet()}},
   close,
   type(v){if(draft.type===v)return;readTx();draft.type=v;draft.cat=defCat(v,draft.method);redraw()},
   method(v){readTx();draft.method=v;draft.cat=draft.cat||defCat(draft.type,v);redraw()},
@@ -252,10 +276,12 @@ const actions={
     if(t.method!=="bank")t.who="";
     t.id=t.id||uid();t.month=t.date.slice(0,7);close();
     await save(()=>store.setTx(t),t.month===S.month?"Đã lưu.":"Đã lưu vào tháng "+Number(t.month.slice(5))+".");
+    if(ranged())loadRange();
   },
   async deltx(){
     const b=$('[data-a="deltx"]');if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Bấm lần nữa để xóa";return}
     const id=draft.id;close();await save(()=>store.delTx(id),"Đã xóa.");
+    if(ranged())loadRange();
   },
   async pay(v){
     const f=planFor(S.month).fixed.find(x=>x.id===v);if(!f)return;
@@ -305,6 +331,11 @@ addEventListener("input",e=>{
 });
 addEventListener("change",e=>{
   if(e.target.classList.contains("fc")){const n=e.target.parentElement.querySelector(".fnew");n.hidden=e.target.value!=="__new";if(!n.hidden)n.querySelector("input").focus()}
+  if(e.target.id==="from"||e.target.id==="to"){
+    /* chọn một ngày là xem ngay ngày đó */
+    const one=e.target.id==="from"&&(!S.to||S.to===S.from);
+    S[e.target.id]=e.target.value;if(one)S.to=S.from;S.all=null;render();loadRange();
+  }
   if(e.target.id==="fc"){S.fc=e.target.value;$("#list").innerHTML=histList()}
   if(e.target.id==="file"&&e.target.files[0]){restore(e.target.files[0]);e.target.value=""}
 });
